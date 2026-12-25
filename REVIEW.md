@@ -12,7 +12,7 @@ The supplied JAR does not contain Java source files. This review was performed a
 
 JAR SHA-256 reviewed: `cb0de5f30834696b788a7407d79c839b9f4e4bf6cc6d1229ffd955e7d40378fc`.
 
-No behavioral source patch is included in this review pass.
+Original review record; subsequent source recovery is documented in SOURCE-RECOVERY.md. The malformed configuration issue below is addressed in the follow-up patch; other findings remain open.
 
 ## Findings
 

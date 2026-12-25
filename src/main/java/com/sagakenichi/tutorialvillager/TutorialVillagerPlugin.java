@@ -14,6 +14,11 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.io.File;
+import java.io.IOException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -29,13 +34,16 @@ public final class TutorialVillagerPlugin extends JavaPlugin implements Listener
     private final Map<String, TutorialNpc> npcs = new LinkedHashMap<>();
     private final Map<UUID, String> entityToNpc = new LinkedHashMap<>();
 
-    private record TutorialNpc(String id, String displayName, String message, String world,
+    record TutorialNpc(String id, String displayName, String message, String world,
                                double x, double y, double z, float yaw, float pitch) { }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        loadNpcs();
+        if (!loadNpcs()) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         Objects.requireNonNull(getCommand("tutorialnpc"), "tutorialnpc command missing").setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
         respawnAll();
@@ -138,7 +146,12 @@ public final class TutorialVillagerPlugin extends JavaPlugin implements Listener
             return true;
         }
         if (sub.equals("reload")) {
-            removeSpawnedEntities(); reloadConfig(); loadNpcs(); respawnAll();
+            if (!loadNpcs()) {
+                player.sendMessage(ChatColor.RED + "設定が破損しています。元ファイルを保護してプラグインを停止します。");
+                getServer().getPluginManager().disablePlugin(this);
+                return true;
+            }
+            reloadConfig(); removeSpawnedEntities(); respawnAll();
             player.sendMessage(ChatColor.GREEN + "設定を再読み込みしました。");
             return true;
         }
@@ -202,16 +215,48 @@ public final class TutorialVillagerPlugin extends JavaPlugin implements Listener
         entityToNpc.clear();
     }
 
-    private void loadNpcs() {
-        npcs.clear();
-        for (String line : getConfig().getStringList("npcs")) {
-            String[] p = line.split("\\|", -1);
-            if (p.length != 9) continue;
-            try {
-                TutorialNpc npc = new TutorialNpc(p[0], decode(p[1]), decode(p[2]), p[3], Double.parseDouble(p[4]), Double.parseDouble(p[5]), Double.parseDouble(p[6]), Float.parseFloat(p[7]), Float.parseFloat(p[8]));
-                npcs.put(npc.id(), npc);
-            } catch (RuntimeException ignored) { }
+    private boolean loadNpcs() {
+        try {
+            Map<String, TutorialNpc> loaded = readNpcs(new File(getDataFolder(), "config.yml"));
+            npcs.clear();
+            npcs.putAll(loaded);
+            return true;
+        } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
+            // Never allow a later command to overwrite an incomplete or unreadable registry.
+            getLogger().severe("Invalid NPC configuration; original file preserved: "
+                    + (exception instanceof IllegalArgumentException
+                    ? exception.getMessage() : exception.getClass().getSimpleName()));
+            return false;
         }
+    }
+
+    static Map<String, TutorialNpc> readNpcs(File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration config = new YamlConfiguration();
+        config.load(file);
+        List<?> rows = config.getList("npcs");
+        if (rows == null) throw new IllegalArgumentException("npcs must be a list");
+        Map<String, TutorialNpc> loaded = new LinkedHashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            try {
+                if (!(rows.get(i) instanceof String line)) throw new IllegalArgumentException();
+                String[] fields = line.split("\\|", -1);
+                if (fields.length != 9 || !fields[0].matches("[a-z0-9_-]+") || fields[3].isBlank()) {
+                    throw new IllegalArgumentException();
+                }
+                TutorialNpc npc = new TutorialNpc(fields[0], decode(fields[1]), decode(fields[2]),
+                        fields[3], Double.parseDouble(fields[4]), Double.parseDouble(fields[5]),
+                        Double.parseDouble(fields[6]), Float.parseFloat(fields[7]), Float.parseFloat(fields[8]));
+                if (!Double.isFinite(npc.x()) || !Double.isFinite(npc.y()) || !Double.isFinite(npc.z())
+                        || !Float.isFinite(npc.yaw()) || !Float.isFinite(npc.pitch())
+                        || loaded.putIfAbsent(npc.id(), npc) != null) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException malformed) {
+                // Report only the row index, not potentially private tutorial text.
+                throw new IllegalArgumentException("invalid NPC row " + (i + 1));
+            }
+        }
+        return loaded;
     }
 
     private void saveNpcs() {
@@ -227,7 +272,7 @@ public final class TutorialVillagerPlugin extends JavaPlugin implements Listener
         return builder.toString();
     }
     private String encode(String value) { return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8)); }
-    private String decode(String value) { return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8); }
+    private static String decode(String value) { return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8); }
 
     private void help(Player player) {
         player.sendMessage(ChatColor.AQUA + "TutorialVillager コマンド");
