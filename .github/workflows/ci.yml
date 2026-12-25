@@ -1,0 +1,22 @@
+name: Java CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: mvn -B -ntp verify
+      - name: Verify packaged resources and plugin entry point
+        run: |
+          unzip -t target/TutorialVillager-1.0.1-Spigot-1.21.1.jar
+          jar tf target/TutorialVillager-1.0.1-Spigot-1.21.1.jar | grep -Fx 'plugin.yml'
+          jar tf target/TutorialVillager-1.0.1-Spigot-1.21.1.jar | grep -Fx 'config.yml'
+          jar tf target/TutorialVillager-1.0.1-Spigot-1.21.1.jar | grep -Fx 'com/sagakenichi/tutorialvillager/TutorialVillagerPlugin.class'

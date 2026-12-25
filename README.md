@@ -2,7 +2,9 @@
 
 Review workspace for `TutorialVillager-1.0.1-Spigot-1.21.1`.
 
-The supplied JAR contains compiled Java bytecode but no `.java` source files. The current specification below was recovered from `plugin.yml`, `config.yml`, and Java 21 bytecode. No behavior-changing patch has been applied in this review pass.
+The original 1.0.1 Java source and resources have been recovered from the version-matched source archive. Compiling the restored source produced both class files byte-identical to the reviewed JAR. See [SOURCE-RECOVERY.md](SOURCE-RECOVERY.md). No behavior-changing patch has been applied; the runtime findings in REVIEW.md remain open.
+
+Build using Java 21 and Maven: `mvn verify`. The artifact is `target/TutorialVillager-1.0.1-Spigot-1.21.1.jar`.
 
 ## Runtime
 
